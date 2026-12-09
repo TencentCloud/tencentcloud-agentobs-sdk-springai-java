@@ -8,6 +8,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.0.2] - 2026-12-09
+
+### Added
+
+- **API Key authentication.** CLS now accepts API Key authentication on its
+  OTLP endpoints via the `x-cls-apikey` header. Configure it with
+  `ClsConfig.builder().apiKey("...")`, the `CLS_API_KEY` environment variable,
+  or `CLS_API_KEY=` in the `.env` file (same resolution order as every other
+  setting). Precedence is **API Key > SecretId + SecretKey**: when a key is set
+  the exporter sends `x-cls-apikey` and no `Authorization` header.
+- A key containing whitespace or control characters fails `install()` with
+  `CLS_API_KEY must not contain whitespace or control characters` — the key is
+  not echoed, and the SDK does not silently fall back to the secret pair.
+- An `http://` endpoint logs a plaintext-transmission warning when an API Key
+  is in use. The install log now reports `auth=apikey|basic`.
+
+No behaviour change when no API Key is configured.
+
+---
+
 ## [1.0.1] - 2026-10-21
 
 ### Added

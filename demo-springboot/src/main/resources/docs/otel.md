@@ -32,7 +32,7 @@ OpenTelemetry Protocol，支持 gRPC 和 HTTP/Protobuf 两种传输。CLS 的 Ge
 ```
 POST https://<region>.cls.tencentcs.com/v1/traces
 Content-Type: application/x-protobuf
-Authorization: Basic <base64(secretId:secretKey)>
+x-cls-apikey: <CLS API Key>          # 或 Authorization: Basic <base64(secretId:secretKey)>
 topic_id: <cls-log-topic-uuid>
 ```
 

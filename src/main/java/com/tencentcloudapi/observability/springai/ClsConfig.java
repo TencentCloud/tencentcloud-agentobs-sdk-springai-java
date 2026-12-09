@@ -26,12 +26,19 @@ import java.util.Map;
  * {@code secretKey}) that the CLS-native SDK uses are reused here: with OTLP,
  * {@code secretId}/{@code secretKey} become the HTTP Basic {@code Authorization}
  * header and {@code topicId} becomes the {@code topic_id} header.
+ *
+ * <p>An {@code apiKey} ({@code CLS_API_KEY}) takes precedence over
+ * {@code secretId}/{@code secretKey}: when set, it is sent as the
+ * {@code x-cls-apikey} header and no {@code Authorization} header is sent.
  */
 public final class ClsConfig {
 
     /** Environment variable names. */
     public static final String ENV_ENDPOINT = "CLS_ENDPOINT";
     public static final String ENV_TOPIC_ID = "CLS_TOPIC_ID";
+    /** CLS API Key; takes precedence over {@link #ENV_SECRET_ID}/{@link #ENV_SECRET_KEY}
+     *  and is sent as the {@code x-cls-apikey} header. */
+    public static final String ENV_API_KEY = "CLS_API_KEY";
     public static final String ENV_SECRET_ID = "CLS_SECRET_ID";
     public static final String ENV_SECRET_KEY = "CLS_SECRET_KEY";
     public static final String ENV_SERVICE_NAME = "CLS_SERVICE_NAME";
@@ -108,6 +115,7 @@ public final class ClsConfig {
 
     private final String endpoint;
     private final String topicId;
+    private final String apiKey;
     private final String secretId;
     private final String secretKey;
     private final String serviceName;
@@ -136,13 +144,14 @@ public final class ClsConfig {
      *  the handler adds the prefix. Values are strings (span attributes). */
     private final Map<String, String> customAttributes;
 
-    private ClsConfig(String endpoint, String topicId, String secretId, String secretKey,
+    private ClsConfig(String endpoint, String topicId, String apiKey, String secretId, String secretKey,
                       String serviceName, String serviceVersion, String serviceInstanceId,
                       String deploymentEnvironment, String source, int batchSize, boolean debug,
                       double sampleRatio, boolean reactorContextPropagation,
                       Map<String, String> customAttributes) {
         this.endpoint = endpoint;
         this.topicId = topicId;
+        this.apiKey = apiKey;
         this.secretId = secretId;
         this.secretKey = secretKey;
         this.serviceName = serviceName;
@@ -159,6 +168,11 @@ public final class ClsConfig {
 
     public String endpoint() { return endpoint; }
     public String topicId() { return topicId; }
+    /** CLS API Key, or an empty string when SecretId/SecretKey are used. */
+    public String apiKey() { return apiKey; }
+    /** Whether uploads authenticate with {@link #apiKey()}; when true no
+     *  {@code Authorization} header is sent. */
+    public boolean usesApiKey() { return !apiKey.isEmpty(); }
     public String secretId() { return secretId; }
     public String secretKey() { return secretKey; }
     public String serviceName() { return serviceName; }
@@ -216,6 +230,7 @@ public final class ClsConfig {
     public static final class Builder {
         private String endpoint;
         private String topicId;
+        private String apiKey;
         private String secretId;
         private String secretKey;
         private String serviceName;
@@ -231,6 +246,8 @@ public final class ClsConfig {
 
         public Builder endpoint(String endpoint) { this.endpoint = endpoint; return this; }
         public Builder topicId(String topicId) { this.topicId = topicId; return this; }
+        /** CLS API Key. Takes precedence over {@link #secretId}/{@link #secretKey}. */
+        public Builder apiKey(String apiKey) { this.apiKey = apiKey; return this; }
         public Builder secretId(String secretId) { this.secretId = secretId; return this; }
         public Builder secretKey(String secretKey) { this.secretKey = secretKey; return this; }
         public Builder serviceName(String serviceName) { this.serviceName = serviceName; return this; }
@@ -284,6 +301,7 @@ public final class ClsConfig {
             String resolvedEndpoint = normalizeEndpoint(
                     resolve(endpoint, ENV_ENDPOINT, envFile, ""));
             String resolvedTopicId = resolve(topicId, ENV_TOPIC_ID, envFile, "");
+            String resolvedApiKey = resolve(apiKey, ENV_API_KEY, envFile, "").trim();
             String resolvedSecretId = resolve(secretId, ENV_SECRET_ID, envFile, "");
             String resolvedSecretKey = resolve(secretKey, ENV_SECRET_KEY, envFile, "");
             String resolvedServiceName = resolve(serviceName, ENV_SERVICE_NAME, envFile,
@@ -374,20 +392,36 @@ public final class ClsConfig {
             StringBuilder missing = new StringBuilder();
             if (resolvedEndpoint.isEmpty()) missing.append("\n    ").append(ENV_ENDPOINT);
             if (resolvedTopicId.isEmpty()) missing.append("\n    ").append(ENV_TOPIC_ID);
-            if (resolvedSecretId.isEmpty()) missing.append("\n    ").append(ENV_SECRET_ID);
-            if (resolvedSecretKey.isEmpty()) missing.append("\n    ").append(ENV_SECRET_KEY);
+            // Auth precedence: API Key > SecretId + SecretKey. The key travels
+            // verbatim in a header, so a malformed one is rejected (without echoing
+            // it) rather than silently falling back to the secrets.
+            if (!resolvedApiKey.isEmpty() && !isValidApiKey(resolvedApiKey)) {
+                throw new IllegalStateException(
+                        ENV_API_KEY + " must not contain whitespace or control characters");
+            }
+            if (resolvedApiKey.isEmpty()) {
+                if (resolvedSecretId.isEmpty() && resolvedSecretKey.isEmpty()) {
+                    missing.append("\n    ").append(ENV_API_KEY).append(" (or ")
+                            .append(ENV_SECRET_ID).append(" + ").append(ENV_SECRET_KEY).append(")");
+                } else if (resolvedSecretId.isEmpty()) {
+                    missing.append("\n    ").append(ENV_SECRET_ID);
+                } else if (resolvedSecretKey.isEmpty()) {
+                    missing.append("\n    ").append(ENV_SECRET_KEY);
+                }
+            }
             if (missing.length() > 0) {
                 throw new IllegalStateException(
                         "CLS configuration incomplete, missing required field(s):" + missing
                                 + "\n\n  Provide them via one of:\n"
                                 + "    1. Environment variables: export CLS_ENDPOINT=... "
-                                + "CLS_TOPIC_ID=... CLS_SECRET_ID=... CLS_SECRET_KEY=...\n"
+                                + "CLS_TOPIC_ID=... CLS_API_KEY=...\n"
+                                + "       (or CLS_SECRET_ID=... CLS_SECRET_KEY=... instead of CLS_API_KEY)\n"
                                 + "    2. A .env file (./.env or ~/.agentobs-springai/config.env)\n"
                                 + "    3. Builder args: ClsConfig.builder().endpoint(...)"
-                                + ".topicId(...).secretId(...).secretKey(...).build()");
+                                + ".topicId(...).apiKey(...).build()");
             }
 
-            return new ClsConfig(resolvedEndpoint, resolvedTopicId, resolvedSecretId,
+            return new ClsConfig(resolvedEndpoint, resolvedTopicId, resolvedApiKey, resolvedSecretId,
                     resolvedSecretKey, resolvedServiceName, resolvedServiceVersion,
                     resolvedServiceInstanceId, resolvedDeploymentEnvironment, resolvedSource,
                     resolvedBatchSize, resolvedDebug, resolvedSampleRatio,
@@ -442,6 +476,13 @@ public final class ClsConfig {
             return fromFile;
         }
         return defaultValue;
+    }
+
+    /** An API Key travels verbatim in a header; whitespace or control characters
+     *  would fail the request with the key echoed back in the error. */
+    private static boolean isValidApiKey(String apiKey) {
+        return apiKey.codePoints()
+                .noneMatch(c -> Character.isWhitespace(c) || Character.isISOControl(c));
     }
 
     private static String normalizeEndpoint(String endpoint) {

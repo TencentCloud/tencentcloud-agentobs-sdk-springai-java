@@ -6,6 +6,7 @@ import io.opentelemetry.api.common.Attributes;
 import io.opentelemetry.api.common.AttributesBuilder;
 import io.opentelemetry.api.trace.Tracer;
 import io.opentelemetry.exporter.otlp.http.trace.OtlpHttpSpanExporter;
+import io.opentelemetry.exporter.otlp.http.trace.OtlpHttpSpanExporterBuilder;
 import io.opentelemetry.sdk.OpenTelemetrySdk;
 import io.opentelemetry.sdk.resources.Resource;
 import io.opentelemetry.sdk.trace.SdkTracerProvider;
@@ -24,8 +25,9 @@ import java.time.Duration;
  * <ol>
  *     <li>Resolve {@link ClsConfig} (builder args / env vars / {@code .env})</li>
  *     <li>Build a standard {@link OtlpHttpSpanExporter} pointed at CLS's OTLP/HTTP
- *         trace endpoint, authenticated with an HTTP Basic {@code Authorization}
- *         header and routed with a {@code topic_id} header</li>
+ *         trace endpoint, authenticated with an {@code x-cls-apikey} header
+ *         (API Key) or an HTTP Basic {@code Authorization} header
+ *         (SecretId/SecretKey), and routed with a {@code topic_id} header</li>
  *     <li>Assemble a {@link SdkTracerProvider} with a {@link BatchSpanProcessor}</li>
  *     <li>Build an isolated {@link OpenTelemetrySdk} (<b>not</b> registered as
  *         {@code GlobalOpenTelemetry}, to avoid colliding with the host app's own
@@ -113,12 +115,20 @@ public final class ClsObservability {
                     + " or pass .reactorContextPropagation(true) on the builder.");
         }
 
-        SpanExporter exporter = OtlpHttpSpanExporter.builder()
+        OtlpHttpSpanExporterBuilder exporterBuilder = OtlpHttpSpanExporter.builder()
                 .setEndpoint(config.otlpTracesUrl())
-                .addHeader("Authorization", config.authorizationHeader())
                 .addHeader("topic_id", config.topicId())
-                .setTimeout(Duration.ofSeconds(10))
-                .build();
+                .setTimeout(Duration.ofSeconds(10));
+        // An API Key takes precedence and replaces the Basic auth header.
+        if (config.usesApiKey()) {
+            exporterBuilder.addHeader("x-cls-apikey", config.apiKey());
+            if (config.endpoint().regionMatches(true, 0, "http://", 0, 7)) {
+                LOG.warn("[cls-springai] CLS endpoint is http://, the API key will be sent in plaintext");
+            }
+        } else {
+            exporterBuilder.addHeader("Authorization", config.authorizationHeader());
+        }
+        SpanExporter exporter = exporterBuilder.build();
 
         Resource resource = Resource.getDefault().merge(
                 Resource.create(buildResourceAttributes(config)));
@@ -150,9 +160,10 @@ public final class ClsObservability {
         }, "cls-springai-shutdown"));
 
         LOG.info("CLS observability (Spring AI, OTLP/HTTP) installed "
-                        + "(service={}, endpoint={}, topic={}, sampleRatio={}). "
+                        + "(service={}, endpoint={}, topic={}, auth={}, sampleRatio={}). "
                         + "Next step: obs.registerOn(observationRegistry).",
                 config.serviceName(), config.otlpTracesUrl(), config.topicId(),
+                config.usesApiKey() ? "apikey" : "basic",
                 config.sampleRatio());
 
         return new ClsObservability(tracerProvider, exporter, sdk, tracer, config);

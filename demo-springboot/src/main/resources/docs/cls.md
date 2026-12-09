@@ -19,7 +19,7 @@
 CLS 的 GenAI Trace 完全兼容 OpenTelemetry Protocol (OTLP) over HTTP。应用只需配置：
 
 - **endpoint**: `https://<region>.cls.tencentcs.com/v1/traces`
-- **Authorization**: `Basic base64(SecretId:SecretKey)`
+- **鉴权**: `x-cls-apikey: <CLS API Key>`，或 `Authorization: Basic base64(SecretId:SecretKey)`
 - **topic_id** header: CLS 日志主题 UUID
 
 本仓库的 `tencentcloud-agentobs-sdk-springai-java` SDK 就是走的 OTLP/HTTP 方式。

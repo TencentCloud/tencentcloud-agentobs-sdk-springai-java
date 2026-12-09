@@ -13,8 +13,8 @@ import io.micrometer.observation.ObservationRegistry;
  * <ol>
  *     <li>Installs {@link ClsObservability}, which spins up a private OTel
  *         TracerProvider + OTLP/HTTP exporter pointed at CLS. The exporter
- *         reads {@code CLS_ENDPOINT} / {@code CLS_TOPIC_ID} /
- *         {@code CLS_SECRET_ID} / {@code CLS_SECRET_KEY} from env or
+ *         reads {@code CLS_ENDPOINT} / {@code CLS_TOPIC_ID} / {@code CLS_API_KEY}
+ *         (or {@code CLS_SECRET_ID} / {@code CLS_SECRET_KEY}) from env or
  *         {@code ./.env} / {@code ~/.agentobs-springai/config.env}.</li>
  *     <li>Creates a vanilla {@link ObservationRegistry} and registers the SDK's
  *         handler onto it — just like a Spring Boot app would with the
@@ -50,8 +50,7 @@ import io.micrometer.observation.ObservationRegistry;
  * <pre>
  *   export CLS_ENDPOINT=https://ap-guangzhou.cls.tencentcs.com
  *   export CLS_TOPIC_ID=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
- *   export CLS_SECRET_ID=AKID...
- *   export CLS_SECRET_KEY=...
+ *   export CLS_API_KEY=...      # or CLS_SECRET_ID=AKID... + CLS_SECRET_KEY=...
  *
  *   cd springai/demo
  *   mvn -q -DskipTests package

@@ -22,6 +22,7 @@ import org.springframework.context.annotation.Configuration;
  * <pre>
  *   CLS_ENDPOINT   = https://ap-&lt;region&gt;.cls.tencentcs.com
  *   CLS_TOPIC_ID   = &lt;日志主题 UUID&gt;
+ *   CLS_API_KEY    = &lt;CLS API Key&gt;（或改用下面两项）
  *   CLS_SECRET_ID  = &lt;腾讯云 SecretId&gt;
  *   CLS_SECRET_KEY = &lt;腾讯云 SecretKey&gt;
  * </pre>

@@ -42,7 +42,7 @@ ships it to Tencent Cloud CLS over the standard **OTLP/HTTP** protocol.
 <dependency>
     <groupId>com.tencentcloudapi.observability</groupId>
     <artifactId>tencentcloud-agentobs-sdk-springai-java</artifactId>
-    <version>1.0.1</version>
+    <version>1.0.2</version>
 </dependency>
 ```
 
@@ -62,11 +62,15 @@ them as `provided`, so it never forces a version on you):
 |---|---|
 | `CLS_ENDPOINT` | CLS OTLP endpoint, e.g. `https://ap-guangzhou.cls.tencentcs.com` (`https://` is prepended if no scheme is given) |
 | `CLS_TOPIC_ID` | CLS log topic ID |
-| `CLS_SECRET_ID` | Tencent Cloud SecretId |
-| `CLS_SECRET_KEY` | Tencent Cloud SecretKey |
+| `CLS_API_KEY`¹ | CLS API Key, sent as the `x-cls-apikey` header. Takes precedence: when set, SecretId/SecretKey are ignored and no `Authorization` header is sent |
+| `CLS_SECRET_ID`¹ | Tencent Cloud SecretId |
+| `CLS_SECRET_KEY`¹ | Tencent Cloud SecretKey |
+
+¹ Either `CLS_API_KEY` (builder: `apiKey`), or both `CLS_SECRET_ID` and `CLS_SECRET_KEY`.
 
 `install()` fails fast with an `IllegalStateException` listing the missing
-fields if any of the four is absent.
+fields if any is absent. A `CLS_API_KEY` containing whitespace or control
+characters is rejected too, without the key being echoed.
 
 ### Optional
 
@@ -92,10 +96,11 @@ fields if any of the four is absent.
 
 > Keep credentials in environment variables or a `.env` file that is
 > excluded from version control (`.env` is already in this repo's
-> `.gitignore`). Never hard-code `SecretId` / `SecretKey` in source.
+> `.gitignore`). Never hard-code the API Key or `SecretId` / `SecretKey` in source.
 
-Spans are uploaded to `<CLS_ENDPOINT>/v1/traces` with
-`Authorization: Basic base64(SecretId:SecretKey)` and a `topic_id` header.
+Spans are uploaded to `<CLS_ENDPOINT>/v1/traces` with a `topic_id` header and
+either `x-cls-apikey: <CLS_API_KEY>` or, without an API Key,
+`Authorization: Basic base64(SecretId:SecretKey)`.
 
 ---
 
@@ -339,8 +344,10 @@ produces exactly **6 spans**.
 # 1) Configure CLS (or put these in ~/.agentobs-springai/config.env)
 export CLS_ENDPOINT=https://ap-guangzhou.cls.tencentcs.com
 export CLS_TOPIC_ID=<your-topic-id>
-export CLS_SECRET_ID=<your-secret-id>
-export CLS_SECRET_KEY=<your-secret-key>
+export CLS_API_KEY=<your-api-key>
+# or, instead of an API Key:
+# export CLS_SECRET_ID=<your-secret-id>
+# export CLS_SECRET_KEY=<your-secret-key>
 
 # 2) Install the SDK into your local Maven repo (from the repo root)
 mvn -q -DskipTests -Dgpg.skip=true install

@@ -27,8 +27,9 @@
 | `HUNYUAN_API_KEY` | tokenhub.tencentmaas.com 的 API Key | `sk-xxxxxxxxxxxx` |
 | `CLS_ENDPOINT` | CLS OTLP/HTTP 接入点 | `https://ap-guangzhou.cls.tencentcs.com` |
 | `CLS_TOPIC_ID` | CLS GenAI Trace 日志主题 UUID | `xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx` |
-| `CLS_SECRET_ID` | 腾讯云 SecretId | `AKID...` |
-| `CLS_SECRET_KEY` | 腾讯云 SecretKey | `...` |
+| `CLS_API_KEY` | CLS API Key（推荐；配置后忽略下面两项） | `cls_ik_...` |
+| `CLS_SECRET_ID` | 腾讯云 SecretId（未配置 API Key 时使用） | `AKID...` |
+| `CLS_SECRET_KEY` | 腾讯云 SecretKey（未配置 API Key 时使用） | `...` |
 
 > 支持三种填入方式（优先级从高到低）：
 > 1. 真实环境变量（`export ...`）

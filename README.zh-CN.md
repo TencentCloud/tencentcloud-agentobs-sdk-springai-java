@@ -32,7 +32,7 @@
 <dependency>
     <groupId>com.tencentcloudapi.observability</groupId>
     <artifactId>tencentcloud-agentobs-sdk-springai-java</artifactId>
-    <version>1.0.1</version>
+    <version>1.0.2</version>
 </dependency>
 ```
 
@@ -51,10 +51,13 @@
 |---|---|
 | `CLS_ENDPOINT` | CLS OTLP 接入点，如 `https://ap-guangzhou.cls.tencentcs.com`（未写协议时自动补 `https://`） |
 | `CLS_TOPIC_ID` | CLS 日志主题 ID |
-| `CLS_SECRET_ID` | 腾讯云 SecretId |
-| `CLS_SECRET_KEY` | 腾讯云 SecretKey |
+| `CLS_API_KEY`¹ | CLS API Key，作为 `x-cls-apikey` 请求头发送。配置后优先使用，忽略 SecretId/SecretKey，不再发送 `Authorization` 头 |
+| `CLS_SECRET_ID`¹ | 腾讯云 SecretId |
+| `CLS_SECRET_KEY`¹ | 腾讯云 SecretKey |
 
-四项任缺其一，`install()` 会直接抛 `IllegalStateException` 并列出缺失项。
+¹ 配置 `CLS_API_KEY`（builder：`apiKey`），或同时配置 `CLS_SECRET_ID` 与 `CLS_SECRET_KEY`，二者其一即可。
+
+缺少必填项时，`install()` 会直接抛 `IllegalStateException` 并列出缺失项。`CLS_API_KEY` 含空白或控制字符时同样报错，报错中不带 key。
 
 ### 可选
 
@@ -77,9 +80,9 @@
 2. 进程环境变量
 3. `./.env` 与 `~/.agentobs-springai/config.env` 中**最先找到的一个**文件（不会覆盖真实环境变量）
 
-> 凭证请放在环境变量或不入库的 `.env` 文件里（本仓库 `.gitignore` 已忽略 `.env`），切勿在代码里硬编码 `SecretId` / `SecretKey`。
+> 凭证请放在环境变量或不入库的 `.env` 文件里（本仓库 `.gitignore` 已忽略 `.env`），切勿在代码里硬编码 API Key 或 `SecretId` / `SecretKey`。
 
-span 上报地址为 `<CLS_ENDPOINT>/v1/traces`，请求头带 `Authorization: Basic base64(SecretId:SecretKey)` 与 `topic_id`。
+span 上报地址为 `<CLS_ENDPOINT>/v1/traces`，请求头带 `topic_id`，以及 `x-cls-apikey: <CLS_API_KEY>`；未配置 API Key 时改为 `Authorization: Basic base64(SecretId:SecretKey)`。
 
 ---
 
@@ -274,8 +277,10 @@ ClsObservability.install(
 # 1) 配置 CLS（或写入 ~/.agentobs-springai/config.env）
 export CLS_ENDPOINT=https://ap-guangzhou.cls.tencentcs.com
 export CLS_TOPIC_ID=<your-topic-id>
-export CLS_SECRET_ID=<your-secret-id>
-export CLS_SECRET_KEY=<your-secret-key>
+export CLS_API_KEY=<your-api-key>
+# 或改用密钥对：
+# export CLS_SECRET_ID=<your-secret-id>
+# export CLS_SECRET_KEY=<your-secret-key>
 
 # 2) 在仓库根目录把 SDK 安装到本地 Maven 仓库
 mvn -q -DskipTests -Dgpg.skip=true install

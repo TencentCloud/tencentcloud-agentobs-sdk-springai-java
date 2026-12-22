@@ -6,12 +6,14 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * Pins the resolution contract of the {@code CLS_SAMPLE_RATIO} knob.
+ * Pins the resolution contract of the {@code AGENTOBS_SAMPLE_RATIO} knob
+ * (legacy {@code CLS_SAMPLE_RATIO}).
  *
  * <p>Only the builder-explicit and system-property paths are asserted here.
  * Both of those out-rank process env vars and the {@code .env} file, so the
  * assertions stay deterministic on a developer machine that happens to have
- * {@code ~/.agentobs-springai/config.env} or exported {@code CLS_*} vars.
+ * {@code ~/.agentobs-springai/config.env} or exported {@code AGENTOBS_*} /
+ * {@code CLS_*} vars.
  * Credentials are passed explicitly so {@link ClsConfig.Builder#build()}
  * doesn't fail its required-field check.
  */

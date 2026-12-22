@@ -32,7 +32,7 @@
 <dependency>
     <groupId>com.tencentcloudapi.observability</groupId>
     <artifactId>tencentcloud-agentobs-sdk-springai-java</artifactId>
-    <version>1.0.2</version>
+    <version>1.0.3</version>
 </dependency>
 ```
 
@@ -49,40 +49,42 @@
 
 | 环境变量 | 说明 |
 |---|---|
-| `CLS_ENDPOINT` | CLS OTLP 接入点，如 `https://ap-guangzhou.cls.tencentcs.com`（未写协议时自动补 `https://`） |
-| `CLS_TOPIC_ID` | CLS 日志主题 ID |
-| `CLS_API_KEY`¹ | CLS API Key，作为 `x-cls-apikey` 请求头发送。配置后优先使用，忽略 SecretId/SecretKey，不再发送 `Authorization` 头 |
-| `CLS_SECRET_ID`¹ | 腾讯云 SecretId |
-| `CLS_SECRET_KEY`¹ | 腾讯云 SecretKey |
+| `AGENTOBS_ENDPOINT`（旧名 `CLS_ENDPOINT`） | CLS OTLP 接入点，如 `https://ap-guangzhou.cls.tencentcs.com`（未写协议时自动补 `https://`） |
+| `AGENTOBS_TOPIC_ID`（旧名 `CLS_TOPIC_ID`） | CLS 日志主题 ID |
+| `AGENTOBS_API_KEY`¹（旧名 `CLS_API_KEY`） | CLS API Key，作为 `x-cls-apikey` 请求头发送。配置后优先使用，忽略 SecretId/SecretKey，不再发送 `Authorization` 头 |
+| `AGENTOBS_SECRET_ID`¹（旧名 `CLS_SECRET_ID`） | 腾讯云 SecretId |
+| `AGENTOBS_SECRET_KEY`¹（旧名 `CLS_SECRET_KEY`） | 腾讯云 SecretKey |
 
-¹ 配置 `CLS_API_KEY`（builder：`apiKey`），或同时配置 `CLS_SECRET_ID` 与 `CLS_SECRET_KEY`，二者其一即可。
+¹ 配置 `AGENTOBS_API_KEY`（builder：`apiKey`），或同时配置 `AGENTOBS_SECRET_ID` 与 `AGENTOBS_SECRET_KEY`，二者其一即可。
 
-缺少必填项时，`install()` 会直接抛 `IllegalStateException` 并列出缺失项。`CLS_API_KEY` 含空白或控制字符时同样报错，报错中不带 key。
+旧的环境变量名 `CLS_*` 仍作为兜底兼容，已有配置无需改动。`AGENTOBS_*` 为空或纯空白时回落旧名；两者同时设置且值不同时以 `AGENTOBS_*` 为准，并打印一次告警（只含变量名，不含值）。
+
+缺少必填项时，`install()` 会直接抛 `IllegalStateException` 并列出缺失项。`AGENTOBS_API_KEY` 含空白或控制字符时同样报错，报错中不带 key。
 
 ### 可选
 
 | 环境变量 | Builder 方法 | 默认值 | 说明 |
 |---|---|---|---|
-| `CLS_SERVICE_NAME` | `serviceName` | `springai-app` | Resource `service.name` |
-| `CLS_SERVICE_VERSION` | `serviceVersion` | — | Resource `service.version` |
-| `CLS_SERVICE_INSTANCE_ID` | `serviceInstanceId` | `<hostname>@<pid>` | Resource `service.instance.id` |
-| `CLS_DEPLOYMENT_ENVIRONMENT` | `deploymentEnvironment` | — | Resource `deployment.environment.name` |
-| `CLS_SOURCE` | `source` | 本机 IP | Resource `host.ip` |
-| `CLS_BATCH_SIZE` | `batchSize` | `32`（限制在 1..1000） | `BatchSpanProcessor` 单批最大导出条数 |
-| `CLS_SAMPLE_RATIO` | `sampleRatio` | `1.0`（限制在 0.0..1.0） | trace 采样率，见[第六节](#六trace-采样) |
-| `CLS_DEBUG` | `debug` | `false` | 以 SLF4J `DEBUG` 级别打印每个 observation 的 start / stop |
-| `CLS_SPRINGAI_REACTOR_CONTEXT_PROPAGATION` | `reactorContextPropagation` | `true` | 见[第七节](#七流式--reactor) |
-| `CLS_CUSTOM_<KEY>` | `customAttribute(key, value)` | — | 以 `agent.custom.<key>` 写入（key 转小写） |
+| `AGENTOBS_SERVICE_NAME`（旧名 `CLS_SERVICE_NAME`） | `serviceName` | `springai-app` | Resource `service.name` |
+| `AGENTOBS_SERVICE_VERSION`（旧名 `CLS_SERVICE_VERSION`） | `serviceVersion` | — | Resource `service.version` |
+| `AGENTOBS_SERVICE_INSTANCE_ID`（旧名 `CLS_SERVICE_INSTANCE_ID`） | `serviceInstanceId` | `<hostname>@<pid>` | Resource `service.instance.id` |
+| `AGENTOBS_DEPLOYMENT_ENVIRONMENT`（旧名 `CLS_DEPLOYMENT_ENVIRONMENT`） | `deploymentEnvironment` | — | Resource `deployment.environment.name` |
+| `AGENTOBS_SOURCE`（旧名 `CLS_SOURCE`） | `source` | 本机 IP | Resource `host.ip` |
+| `AGENTOBS_BATCH_SIZE`（旧名 `CLS_BATCH_SIZE`） | `batchSize` | `32`（限制在 1..1000） | `BatchSpanProcessor` 单批最大导出条数 |
+| `AGENTOBS_SAMPLE_RATIO`（旧名 `CLS_SAMPLE_RATIO`） | `sampleRatio` | `1.0`（限制在 0.0..1.0） | trace 采样率，见[第六节](#六trace-采样) |
+| `AGENTOBS_DEBUG`（旧名 `CLS_DEBUG`） | `debug` | `false` | 以 SLF4J `DEBUG` 级别打印每个 observation 的 start / stop |
+| `AGENTOBS_SPRINGAI_REACTOR_CONTEXT_PROPAGATION`（旧名 `CLS_SPRINGAI_REACTOR_CONTEXT_PROPAGATION`） | `reactorContextPropagation` | `true` | 见[第七节](#七流式--reactor) |
+| `AGENTOBS_CUSTOM_<KEY>`（旧名 `CLS_CUSTOM_<KEY>`） | `customAttribute(key, value)` | — | 以 `agent.custom.<key>` 写入（key 转小写） |
 
 ### 配置来源优先级（从高到低）
 
 1. `ClsConfig.builder()...` 显式传值
-2. 进程环境变量
+2. 进程环境变量（同一来源内 `AGENTOBS_*` 优先于旧名 `CLS_*`）
 3. `./.env` 与 `~/.agentobs-springai/config.env` 中**最先找到的一个**文件（不会覆盖真实环境变量）
 
 > 凭证请放在环境变量或不入库的 `.env` 文件里（本仓库 `.gitignore` 已忽略 `.env`），切勿在代码里硬编码 API Key 或 `SecretId` / `SecretKey`。
 
-span 上报地址为 `<CLS_ENDPOINT>/v1/traces`，请求头带 `topic_id`，以及 `x-cls-apikey: <CLS_API_KEY>`；未配置 API Key 时改为 `Authorization: Basic base64(SecretId:SecretKey)`。
+span 上报地址为 `<AGENTOBS_ENDPOINT>/v1/traces`，请求头带 `topic_id`，以及 `x-cls-apikey: <AGENTOBS_API_KEY>`；未配置 API Key 时改为 `Authorization: Basic base64(SecretId:SecretKey)`。
 
 ---
 
@@ -195,7 +197,7 @@ enter_application                     SERVER    span.kind=entry      ← 每次�
 | `gen_ai.step.id` / `gen_ai.react.round` | `{turnId}:s{N}` / 轮次号（react 及其子 span） |
 | `gen_ai.user.id` / `gen_ai.user.name` | 来自 `ClsBaggage`（可选） |
 | `gen_ai.request.streaming` | `.stream()` turn 的 entry / agent / chat span 上为 `true`（`.call()` 不写） |
-| `agent.custom.<key>` | 来自 `customAttribute` / `CLS_CUSTOM_*`（写在 react / chat / tool / embedding / retrieval span 上） |
+| `agent.custom.<key>` | 来自 `customAttribute` / `AGENTOBS_CUSTOM_*`（写在 react / chat / tool / embedding / retrieval span 上） |
 
 ### 内容与指标字段
 
@@ -219,10 +221,10 @@ Spring AI 附带的 Micrometer low / high cardinality 键值也会一并写入�
 
 ## 六、Trace 采样
 
-默认全量上报（`CLS_SAMPLE_RATIO=1.0`）。需要降低上报量和 CLS 存储成本时调低采样率：
+默认全量上报（`AGENTOBS_SAMPLE_RATIO=1.0`）。需要降低上报量和 CLS 存储成本时调低采样率：
 
 ```bash
-export CLS_SAMPLE_RATIO=0.1     # 大约每 10 个 turn 保留 1 个
+export AGENTOBS_SAMPLE_RATIO=0.1     # 大约每 10 个 turn 保留 1 个
 ```
 
 ```java
@@ -232,7 +234,7 @@ ClsObservability.install(
                 .build());
 ```
 
-优先级：builder → `-Dcls.springai.sample-ratio` → `CLS_SAMPLE_RATIO` → `.env` → `1.0`。超出 `[0.0, 1.0]` 的值会被钳位；无法解析的值回退为 `1.0`（丢数据比多报更糟）。
+优先级：builder → `-Dcls.springai.sample-ratio` → `AGENTOBS_SAMPLE_RATIO`（旧名 `CLS_SAMPLE_RATIO`）→ `.env` → `1.0`。超出 `[0.0, 1.0]` 的值会被钳位；无法解析的值回退为 `1.0`（丢数据比多报更糟）。
 
 **采样决策按 turn 做一次，整个 turn 要么全留、要么全丢。** 只有 `enter_application` 是 trace 根节点，其余所有 span —— agent、react、chat、tool、embedding、retrieval，以及嵌套的 `invoke_subagent` 子树 —— 都是带显式父节点创建的，会通过 OTel 的 `ParentBased` sampler 继承根节点的决策。因此 CLS 上不会出现结构残缺的 trace。
 
@@ -241,7 +243,7 @@ ClsObservability.install(
 - **按 turn 而非按 session 采样。** 每次顶层 `ChatClient` 调用都会生成新的 trace id，因此长对话会在轮次之间出现断档。若按会话完整审计比控量更重要，请保持 `1.0`。
 - **省的是上报与存储，不是 CPU。** 被采样丢弃的 turn 仍会走完 handler 的状态机、仍会拼装属性字符串，只是跳过导出。
 
-`CLS_SAMPLE_RATIO=0` 会丢弃全部 trace，并在启动时打印一条告警。
+`AGENTOBS_SAMPLE_RATIO=0` 会丢弃全部 trace，并在启动时打印一条告警。
 
 ---
 
@@ -253,7 +255,7 @@ ClsObservability.install(
 
 - `ClsConfig.builder().reactorContextPropagation(false)`
 - `-Dcls.springai.reactor-context-propagation=false`（优先于环境变量）
-- `CLS_SPRINGAI_REACTOR_CONTEXT_PROPAGATION=false`
+- `AGENTOBS_SPRINGAI_REACTOR_CONTEXT_PROPAGATION=false`
 
 ---
 
@@ -275,12 +277,12 @@ ClsObservability.install(
 
 ```bash
 # 1) 配置 CLS（或写入 ~/.agentobs-springai/config.env）
-export CLS_ENDPOINT=https://ap-guangzhou.cls.tencentcs.com
-export CLS_TOPIC_ID=<your-topic-id>
-export CLS_API_KEY=<your-api-key>
+export AGENTOBS_ENDPOINT=https://ap-guangzhou.cls.tencentcs.com
+export AGENTOBS_TOPIC_ID=<your-topic-id>
+export AGENTOBS_API_KEY=<your-api-key>
 # 或改用密钥对：
-# export CLS_SECRET_ID=<your-secret-id>
-# export CLS_SECRET_KEY=<your-secret-key>
+# export AGENTOBS_SECRET_ID=<your-secret-id>
+# export AGENTOBS_SECRET_KEY=<your-secret-key>
 
 # 2) 在仓库根目录把 SDK 安装到本地 Maven 仓库
 mvn -q -DskipTests -Dgpg.skip=true install
@@ -309,7 +311,7 @@ java -jar target/springai-demo-shaded.jar
 基于 Spring Boot 4 + Spring AI 2.0 的 Web 应用，调用真实的腾讯混元大模型（`hy4-preview`，经 tokenhub），包含两个 `@Tool`、本地向量库 RAG、`ChatMemory`、子 Agent 和流式端点。
 
 ```bash
-set -a; source ~/.agentobs-springai/config.env; set +a    # HUNYUAN_API_KEY + CLS_*
+set -a; source ~/.agentobs-springai/config.env; set +a    # HUNYUAN_API_KEY + AGENTOBS_*
 mvn -q -DskipTests -Dgpg.skip=true install                # 安装 SDK
 mvn -f demo-springboot/pom.xml spring-boot:run            # 在 :8080 启动 demo
 
@@ -336,14 +338,14 @@ curl -sS -X POST http://localhost:8080/chat \
 
 ## 十一、排查
 
-打开 `CLS_DEBUG=1`（或 `.debug(true)`），并把 `com.tencentcloudapi.observability` logger 调到 `DEBUG`，可看到 `onStart  TURN  session=... turn=... traceId=...` 等日志。
+打开 `AGENTOBS_DEBUG=1`（或 `.debug(true)`），并把 `com.tencentcloudapi.observability` logger 调到 `DEBUG`，可看到 `onStart  TURN  session=... turn=... traceId=...` 等日志。
 
 | 现象 | 原因 | 解决 |
 |---|---|---|
-| `IllegalStateException: CLS configuration incomplete` | 缺少必填项 | 配齐四个 `CLS_*` 变量 |
+| `IllegalStateException: CLS configuration incomplete` | 缺少必填项 | 配齐四个 `AGENTOBS_*` 变量 |
 | 完全收不到 span | handler 挂错了 registry | `registerOn(...)` 传入 Spring AI 实际使用的 registry |
 | CLS 上看不到 trace | endpoint / topic / 凭证有误 | 查看启动日志 `installed (service=..., endpoint=..., topic=..., sampleRatio=...)` |
-| CLS 上只有部分 turn | 采样已生效 | 查看启动日志里的 `sampleRatio`，设为 `CLS_SAMPLE_RATIO=1.0` 可全量上报 |
+| CLS 上只有部分 turn | 采样已生效 | 查看启动日志里的 `sampleRatio`，设为 `AGENTOBS_SAMPLE_RATIO=1.0` 可全量上报 |
 | `.stream()` 的 span 被拆成多条 trace | Reactor 上下文传播被关闭或开启失败 | 检查启动日志是否有 `enabled Reactor automatic context propagation` |
 | `session.id` 是 `sess-...` | 未设置 `ClsBaggage` | 在调用 `ChatClient` 前调用 `ClsBaggage.set(...)` |
 | Spring AI 原生 `gen_ai.prompt` 为空 | `include-prompt` 默认关闭 | 使用 SDK 写入的 `gen_ai.input.messages` / `gen_ai.output.messages` |

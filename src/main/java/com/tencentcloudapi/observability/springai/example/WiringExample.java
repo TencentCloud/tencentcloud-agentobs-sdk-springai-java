@@ -15,10 +15,10 @@ import io.micrometer.observation.ObservationRegistry;
  *
  * <p>Required environment variables (or {@code ./.env}):
  * <pre>
- *   CLS_ENDPOINT   = https://&lt;region&gt;.cls.tencentcs.com
- *   CLS_TOPIC_ID   = &lt;your-topic-id&gt;
- *   CLS_SECRET_ID  = &lt;your-secret-id&gt;
- *   CLS_SECRET_KEY = &lt;your-secret-key&gt;
+ *   AGENTOBS_ENDPOINT   = https://&lt;region&gt;.cls.tencentcs.com
+ *   AGENTOBS_TOPIC_ID   = &lt;your-topic-id&gt;
+ *   AGENTOBS_SECRET_ID  = &lt;your-secret-id&gt;
+ *   AGENTOBS_SECRET_KEY = &lt;your-secret-key&gt;
  * </pre>
  */
 public final class WiringExample {

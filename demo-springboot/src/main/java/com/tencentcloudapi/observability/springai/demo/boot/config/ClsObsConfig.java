@@ -20,11 +20,11 @@ import org.springframework.context.annotation.Configuration;
  *
  * <p>CLS 鉴权凭证来自环境变量或 {@code ~/.agentobs-springai/config.env}：
  * <pre>
- *   CLS_ENDPOINT   = https://ap-&lt;region&gt;.cls.tencentcs.com
- *   CLS_TOPIC_ID   = &lt;日志主题 UUID&gt;
- *   CLS_API_KEY    = &lt;CLS API Key&gt;（或改用下面两项）
- *   CLS_SECRET_ID  = &lt;腾讯云 SecretId&gt;
- *   CLS_SECRET_KEY = &lt;腾讯云 SecretKey&gt;
+ *   AGENTOBS_ENDPOINT   = https://ap-&lt;region&gt;.cls.tencentcs.com
+ *   AGENTOBS_TOPIC_ID   = &lt;日志主题 UUID&gt;
+ *   AGENTOBS_API_KEY    = &lt;CLS API Key&gt;（或改用下面两项）
+ *   AGENTOBS_SECRET_ID  = &lt;腾讯云 SecretId&gt;
+ *   AGENTOBS_SECRET_KEY = &lt;腾讯云 SecretKey&gt;
  * </pre>
  *
  * <p>{@code destroyMethod = "shutdown"} 让 Spring 容器关闭时自动 flush 剩余 span，

@@ -111,7 +111,7 @@ public final class ClsObservability {
             LOG.info("[cls-springai] Reactor automatic context propagation DISABLED by "
                     + "config; top-level ChatClient.stream() / ChatModel.stream() traces "
                     + "may be fragmented. To re-enable: unset "
-                    + ClsConfig.ENV_REACTOR_CONTEXT_PROPAGATION
+                    + ClsConfig.ENV_AGENTOBS_REACTOR_CONTEXT_PROPAGATION
                     + " or pass .reactorContextPropagation(true) on the builder.");
         }
 
@@ -197,7 +197,7 @@ public final class ClsObservability {
         }
         if (ratio <= 0.0d) {
             LOG.warn("[cls-springai] sampleRatio=0 — every trace will be dropped and "
-                    + "nothing will reach CLS. Set " + ClsConfig.ENV_SAMPLE_RATIO
+                    + "nothing will reach CLS. Set " + ClsConfig.ENV_AGENTOBS_SAMPLE_RATIO
                     + " above 0 (or remove it) to re-enable upload.");
             return Sampler.alwaysOff();
         }
@@ -243,7 +243,7 @@ public final class ClsObservability {
                     + "propagation ({}); top-level ChatClient.stream() traces may be "
                     + "fragmented on CLS. To silence this warning, pass "
                     + ".reactorContextPropagation(false) on the ClsConfig builder "
-                    + "or set " + ClsConfig.ENV_REACTOR_CONTEXT_PROPAGATION + "=false.",
+                    + "or set " + ClsConfig.ENV_AGENTOBS_REACTOR_CONTEXT_PROPAGATION + "=false.",
                     t.toString());
         }
     }

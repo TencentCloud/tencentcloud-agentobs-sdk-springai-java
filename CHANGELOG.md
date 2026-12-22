@@ -8,6 +8,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.0.3] - 2026-12-22
+
+### Added
+
+- **`AGENTOBS_*` environment variables.** Every setting now also accepts an
+  `AGENTOBS_*` name, and that name is the one documented everywhere:
+  `AGENTOBS_ENDPOINT`, `AGENTOBS_TOPIC_ID`, `AGENTOBS_API_KEY`,
+  `AGENTOBS_SECRET_ID`, `AGENTOBS_SECRET_KEY`, `AGENTOBS_SERVICE_NAME`,
+  `AGENTOBS_SERVICE_VERSION`, `AGENTOBS_SERVICE_INSTANCE_ID`,
+  `AGENTOBS_DEPLOYMENT_ENVIRONMENT`, `AGENTOBS_SOURCE`,
+  `AGENTOBS_BATCH_SIZE`, `AGENTOBS_DEBUG`, `AGENTOBS_SAMPLE_RATIO`,
+  `AGENTOBS_SPRINGAI_REACTOR_CONTEXT_PROPAGATION` and the custom-attribute
+  prefix `AGENTOBS_CUSTOM_<KEY>`.
+
+### Changed
+
+- **Precedence.** Within a source `AGENTOBS_*` wins over the legacy `CLS_*`
+  alias (`builder args > system property > process env AGENTOBS_* > process env
+  CLS_* > .env AGENTOBS_* > .env CLS_* > default`). A blank `AGENTOBS_*` value
+  falls back to the legacy name. When both names are set to different values,
+  `AGENTOBS_*` wins and a warning naming only the variables is logged once
+  (including the `CUSTOM_` prefix).
+- Missing-setting and malformed-API-key error messages now name the
+  `AGENTOBS_*` variables.
+
+### Compatibility
+
+- The legacy `CLS_*` names (`CLS_ENDPOINT`, `CLS_TOPIC_ID`, `CLS_API_KEY`,
+  `CLS_SECRET_ID`, `CLS_SECRET_KEY`, `CLS_SERVICE_NAME`, `CLS_SERVICE_VERSION`,
+  `CLS_SERVICE_INSTANCE_ID`, `CLS_DEPLOYMENT_ENVIRONMENT`, `CLS_SOURCE`,
+  `CLS_BATCH_SIZE`, `CLS_DEBUG`, `CLS_SAMPLE_RATIO`,
+  `CLS_SPRINGAI_REACTOR_CONTEXT_PROPAGATION`, `CLS_CUSTOM_*`) and the public
+  `ENV_*` constants keep their original values; new `ENV_AGENTOBS_*` constants
+  point at the preferred names. No behaviour changes when only `CLS_*`
+  variables are used.
+
 ## [1.0.2] - 2026-12-09
 
 ### Added

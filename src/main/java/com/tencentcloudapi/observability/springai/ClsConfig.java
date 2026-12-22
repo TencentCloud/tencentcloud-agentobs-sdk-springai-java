@@ -9,6 +9,12 @@ import java.nio.file.Paths;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Resolves Tencent Cloud CLS configuration for OTLP/HTTP trace upload.
@@ -16,24 +22,63 @@ import java.util.Map;
  * <p>Resolution priority (highest first):
  * <ol>
  *     <li>Explicit values passed to the builder</li>
- *     <li>Process environment variables ({@code CLS_ENDPOINT} etc.)</li>
+ *     <li>Process environment variables ({@code AGENTOBS_ENDPOINT} etc.;
+ *         the legacy {@code CLS_ENDPOINT} names are still accepted)</li>
  *     <li>An optional {@code .env} file — {@code ./.env} or
  *         {@code ~/.agentobs-springai/config.env}. Existing environment
  *         variables are never overridden by the file.</li>
  * </ol>
+ *
+ * <p>Every setting accepts two variable names: the recommended
+ * {@code AGENTOBS_*} name and its legacy {@code CLS_*} alias. Within a source
+ * the {@code AGENTOBS_*} name wins; a blank {@code AGENTOBS_*} value falls
+ * back to the legacy name. When both names are set to different values a
+ * warning naming only the variables is logged once.
  *
  * <p>The same four fields ({@code endpoint}/{@code topicId}/{@code secretId}/
  * {@code secretKey}) that the CLS-native SDK uses are reused here: with OTLP,
  * {@code secretId}/{@code secretKey} become the HTTP Basic {@code Authorization}
  * header and {@code topicId} becomes the {@code topic_id} header.
  *
- * <p>An {@code apiKey} ({@code CLS_API_KEY}) takes precedence over
+ * <p>An {@code apiKey} ({@code AGENTOBS_API_KEY}) takes precedence over
  * {@code secretId}/{@code secretKey}: when set, it is sent as the
  * {@code x-cls-apikey} header and no {@code Authorization} header is sent.
  */
 public final class ClsConfig {
 
-    /** Environment variable names. */
+    private static final Logger LOG = LoggerFactory.getLogger(ClsConfig.class);
+    private static final Set<String> ENV_CONFLICT_WARNED = ConcurrentHashMap.newKeySet();
+    static volatile Consumer<String> envConflictWarningSinkForTest;
+
+    /**
+     * Preferred environment variable names. Fall back to the legacy
+     * {@code CLS_*} variables below when unset or blank.
+     */
+    public static final String ENV_AGENTOBS_ENDPOINT = "AGENTOBS_ENDPOINT";
+    public static final String ENV_AGENTOBS_TOPIC_ID = "AGENTOBS_TOPIC_ID";
+    /** CLS API Key; takes precedence over SecretId/SecretKey and is sent as
+     *  the {@code x-cls-apikey} header. */
+    public static final String ENV_AGENTOBS_API_KEY = "AGENTOBS_API_KEY";
+    public static final String ENV_AGENTOBS_SECRET_ID = "AGENTOBS_SECRET_ID";
+    public static final String ENV_AGENTOBS_SECRET_KEY = "AGENTOBS_SECRET_KEY";
+    public static final String ENV_AGENTOBS_SERVICE_NAME = "AGENTOBS_SERVICE_NAME";
+    public static final String ENV_AGENTOBS_SERVICE_VERSION = "AGENTOBS_SERVICE_VERSION";
+    public static final String ENV_AGENTOBS_SERVICE_INSTANCE_ID =
+            "AGENTOBS_SERVICE_INSTANCE_ID";
+    public static final String ENV_AGENTOBS_DEPLOYMENT_ENVIRONMENT =
+            "AGENTOBS_DEPLOYMENT_ENVIRONMENT";
+    public static final String ENV_AGENTOBS_SOURCE = "AGENTOBS_SOURCE";
+    public static final String ENV_AGENTOBS_BATCH_SIZE = "AGENTOBS_BATCH_SIZE";
+    public static final String ENV_AGENTOBS_DEBUG = "AGENTOBS_DEBUG";
+    /** Env var counterpart of {@link #ENV_SAMPLE_RATIO}. */
+    public static final String ENV_AGENTOBS_SAMPLE_RATIO = "AGENTOBS_SAMPLE_RATIO";
+    /** Env var counterpart of {@link #ENV_REACTOR_CONTEXT_PROPAGATION}. */
+    public static final String ENV_AGENTOBS_REACTOR_CONTEXT_PROPAGATION =
+            "AGENTOBS_SPRINGAI_REACTOR_CONTEXT_PROPAGATION";
+    /** Preferred prefix for env-var-based custom attributes; see {@link #ENV_CUSTOM_PREFIX}. */
+    public static final String ENV_AGENTOBS_CUSTOM_PREFIX = "AGENTOBS_CUSTOM_";
+
+    /** Legacy environment variable names, still accepted as fallbacks. */
     public static final String ENV_ENDPOINT = "CLS_ENDPOINT";
     public static final String ENV_TOPIC_ID = "CLS_TOPIC_ID";
     /** CLS API Key; takes precedence over {@link #ENV_SECRET_ID}/{@link #ENV_SECRET_KEY}
@@ -68,7 +113,7 @@ public final class ClsConfig {
      * <p>Dropped traces still run through the handler's state machine, so
      * sampling cuts upload volume and CLS storage, not in-process overhead.
      *
-     * <p>Env var: {@code CLS_SAMPLE_RATIO}. System property:
+     * <p>Env var: {@code AGENTOBS_SAMPLE_RATIO} (legacy {@code CLS_SAMPLE_RATIO}). System property:
      * {@code cls.springai.sample-ratio}. Values outside {@code [0.0, 1.0]}
      * are clamped; unparseable values fall back to {@code 1.0}.
      */
@@ -93,7 +138,8 @@ public final class ClsConfig {
      * flip this knob off if your application already calls the hook itself
      * or if you need to opt out for any other reason.
      *
-     * <p>Env var: {@code CLS_SPRINGAI_REACTOR_CONTEXT_PROPAGATION}.
+     * <p>Env var: {@code AGENTOBS_SPRINGAI_REACTOR_CONTEXT_PROPAGATION} (legacy
+     * {@code CLS_SPRINGAI_REACTOR_CONTEXT_PROPAGATION}).
      * System property: {@code cls.springai.reactor-context-propagation}.
      * Truthy = {@code 1}/{@code true}/{@code yes} (case-insensitive);
      * anything else is treated as false.
@@ -297,21 +343,31 @@ public final class ClsConfig {
 
         public ClsConfig build() {
             Map<String, String> envFile = loadEnvFile();
+            Map<String, String> processEnv = System.getenv();
 
             String resolvedEndpoint = normalizeEndpoint(
-                    resolve(endpoint, ENV_ENDPOINT, envFile, ""));
-            String resolvedTopicId = resolve(topicId, ENV_TOPIC_ID, envFile, "");
-            String resolvedApiKey = resolve(apiKey, ENV_API_KEY, envFile, "").trim();
-            String resolvedSecretId = resolve(secretId, ENV_SECRET_ID, envFile, "");
-            String resolvedSecretKey = resolve(secretKey, ENV_SECRET_KEY, envFile, "");
-            String resolvedServiceName = resolve(serviceName, ENV_SERVICE_NAME, envFile,
-                    DEFAULT_SERVICE_NAME);
-            String resolvedServiceVersion = resolve(serviceVersion, ENV_SERVICE_VERSION, envFile, "");
-            String resolvedServiceInstanceId = resolve(serviceInstanceId, ENV_SERVICE_INSTANCE_ID,
-                    envFile, "");
+                    resolve(endpoint, ENV_AGENTOBS_ENDPOINT, ENV_ENDPOINT,
+                            processEnv, envFile, ""));
+            String resolvedTopicId = resolve(topicId, ENV_AGENTOBS_TOPIC_ID, ENV_TOPIC_ID,
+                    processEnv, envFile, "");
+            String resolvedApiKey = resolve(apiKey, ENV_AGENTOBS_API_KEY, ENV_API_KEY,
+                    processEnv, envFile, "").trim();
+            String resolvedSecretId = resolve(secretId, ENV_AGENTOBS_SECRET_ID, ENV_SECRET_ID,
+                    processEnv, envFile, "");
+            String resolvedSecretKey = resolve(secretKey, ENV_AGENTOBS_SECRET_KEY, ENV_SECRET_KEY,
+                    processEnv, envFile, "");
+            String resolvedServiceName = resolve(serviceName, ENV_AGENTOBS_SERVICE_NAME,
+                    ENV_SERVICE_NAME, processEnv, envFile, DEFAULT_SERVICE_NAME);
+            String resolvedServiceVersion = resolve(serviceVersion, ENV_AGENTOBS_SERVICE_VERSION,
+                    ENV_SERVICE_VERSION, processEnv, envFile, "");
+            String resolvedServiceInstanceId = resolve(serviceInstanceId,
+                    ENV_AGENTOBS_SERVICE_INSTANCE_ID, ENV_SERVICE_INSTANCE_ID,
+                    processEnv, envFile, "");
             String resolvedDeploymentEnvironment = resolve(deploymentEnvironment,
-                    ENV_DEPLOYMENT_ENVIRONMENT, envFile, "");
-            String resolvedSource = resolve(source, ENV_SOURCE, envFile, "");
+                    ENV_AGENTOBS_DEPLOYMENT_ENVIRONMENT, ENV_DEPLOYMENT_ENVIRONMENT,
+                    processEnv, envFile, "");
+            String resolvedSource = resolve(source, ENV_AGENTOBS_SOURCE, ENV_SOURCE,
+                    processEnv, envFile, "");
             if (resolvedSource.isEmpty()) {
                 resolvedSource = detectLocalIp();
             }
@@ -320,7 +376,8 @@ public final class ClsConfig {
             if (batchSize != null) {
                 resolvedBatchSize = batchSize;
             } else {
-                String raw = resolve(null, ENV_BATCH_SIZE, envFile, "");
+                String raw = resolve(null, ENV_AGENTOBS_BATCH_SIZE, ENV_BATCH_SIZE,
+                        processEnv, envFile, "");
                 if (!raw.isEmpty()) {
                     try {
                         resolvedBatchSize = Integer.parseInt(raw.trim());
@@ -335,7 +392,8 @@ public final class ClsConfig {
             if (debug != null) {
                 resolvedDebug = debug;
             } else {
-                String raw = resolve(null, ENV_DEBUG, envFile, "").toLowerCase();
+                String raw = resolve(null, ENV_AGENTOBS_DEBUG, ENV_DEBUG,
+                        processEnv, envFile, "").trim().toLowerCase();
                 resolvedDebug = raw.equals("1") || raw.equals("true") || raw.equals("yes");
             }
 
@@ -352,7 +410,8 @@ public final class ClsConfig {
             } else {
                 String raw = System.getProperty(SYSPROP_SAMPLE_RATIO);
                 if (raw == null || raw.isEmpty()) {
-                    raw = resolve(null, ENV_SAMPLE_RATIO, envFile, "");
+                    raw = resolve(null, ENV_AGENTOBS_SAMPLE_RATIO, ENV_SAMPLE_RATIO,
+                            processEnv, envFile, "");
                 }
                 if (!raw.trim().isEmpty()) {
                     try {
@@ -378,7 +437,8 @@ public final class ClsConfig {
             } else {
                 String raw = System.getProperty(SYSPROP_REACTOR_CONTEXT_PROPAGATION);
                 if (raw == null || raw.isEmpty()) {
-                    raw = resolve(null, ENV_REACTOR_CONTEXT_PROPAGATION, envFile, "");
+                    raw = resolve(null, ENV_AGENTOBS_REACTOR_CONTEXT_PROPAGATION,
+                            ENV_REACTOR_CONTEXT_PROPAGATION, processEnv, envFile, "");
                 }
                 raw = raw.trim().toLowerCase();
                 if (raw.isEmpty()) {
@@ -390,32 +450,40 @@ public final class ClsConfig {
             }
 
             StringBuilder missing = new StringBuilder();
-            if (resolvedEndpoint.isEmpty()) missing.append("\n    ").append(ENV_ENDPOINT);
-            if (resolvedTopicId.isEmpty()) missing.append("\n    ").append(ENV_TOPIC_ID);
+            if (resolvedEndpoint.isEmpty()) {
+                missing.append("\n    ").append(ENV_AGENTOBS_ENDPOINT);
+            }
+            if (resolvedTopicId.isEmpty()) {
+                missing.append("\n    ").append(ENV_AGENTOBS_TOPIC_ID);
+            }
             // Auth precedence: API Key > SecretId + SecretKey. The key travels
             // verbatim in a header, so a malformed one is rejected (without echoing
             // it) rather than silently falling back to the secrets.
             if (!resolvedApiKey.isEmpty() && !isValidApiKey(resolvedApiKey)) {
                 throw new IllegalStateException(
-                        ENV_API_KEY + " must not contain whitespace or control characters");
+                        ENV_AGENTOBS_API_KEY + " / " + ENV_API_KEY
+                                + " must not contain whitespace or control characters");
             }
             if (resolvedApiKey.isEmpty()) {
                 if (resolvedSecretId.isEmpty() && resolvedSecretKey.isEmpty()) {
-                    missing.append("\n    ").append(ENV_API_KEY).append(" (or ")
-                            .append(ENV_SECRET_ID).append(" + ").append(ENV_SECRET_KEY).append(")");
+                    missing.append("\n    ").append(ENV_AGENTOBS_API_KEY).append(" (or ")
+                            .append(ENV_AGENTOBS_SECRET_ID).append(" + ")
+                            .append(ENV_AGENTOBS_SECRET_KEY).append(")");
                 } else if (resolvedSecretId.isEmpty()) {
-                    missing.append("\n    ").append(ENV_SECRET_ID);
+                    missing.append("\n    ").append(ENV_AGENTOBS_SECRET_ID);
                 } else if (resolvedSecretKey.isEmpty()) {
-                    missing.append("\n    ").append(ENV_SECRET_KEY);
+                    missing.append("\n    ").append(ENV_AGENTOBS_SECRET_KEY);
                 }
             }
             if (missing.length() > 0) {
                 throw new IllegalStateException(
                         "CLS configuration incomplete, missing required field(s):" + missing
                                 + "\n\n  Provide them via one of:\n"
-                                + "    1. Environment variables: export CLS_ENDPOINT=... "
-                                + "CLS_TOPIC_ID=... CLS_API_KEY=...\n"
-                                + "       (or CLS_SECRET_ID=... CLS_SECRET_KEY=... instead of CLS_API_KEY)\n"
+                                + "    1. Environment variables: export AGENTOBS_ENDPOINT=... "
+                                + "AGENTOBS_TOPIC_ID=... AGENTOBS_API_KEY=...\n"
+                                + "       (or AGENTOBS_SECRET_ID=... AGENTOBS_SECRET_KEY=..."
+                                + " instead of AGENTOBS_API_KEY;\n"
+                                + "        the legacy CLS_* names are still accepted)\n"
                                 + "    2. A .env file (./.env or ~/.agentobs-springai/config.env)\n"
                                 + "    3. Builder args: ClsConfig.builder().endpoint(...)"
                                 + ".topicId(...).apiKey(...).build()");
@@ -425,57 +493,125 @@ public final class ClsConfig {
                     resolvedSecretKey, resolvedServiceName, resolvedServiceVersion,
                     resolvedServiceInstanceId, resolvedDeploymentEnvironment, resolvedSource,
                     resolvedBatchSize, resolvedDebug, resolvedSampleRatio,
-                    resolvedReactorPropagation, resolveCustomAttributes(envFile));
+                    resolvedReactorPropagation,
+                    resolveCustomAttributes(processEnv, envFile, customAttributes));
         }
+    }
 
-        /** Fuse builder-supplied customAttributes with any env-var-based ones.
-         *  Builder args win on key collision. Env vars matching the
-         *  {@link #ENV_CUSTOM_PREFIX} prefix are converted to lowercase keys,
-         *  dropping the prefix (e.g. {@code CLS_CUSTOM_PROJECT_ID} →
-         *  {@code project_id}). .env file entries are consulted too but
-         *  process env wins over file. */
-        private Map<String, String> resolveCustomAttributes(Map<String, String> envFile) {
-            Map<String, String> merged = new LinkedHashMap<>();
-            // .env file first (lowest priority).
-            for (Map.Entry<String, String> e : envFile.entrySet()) {
-                String k = e.getKey();
-                if (k != null && k.startsWith(ENV_CUSTOM_PREFIX) && e.getValue() != null
-                        && !e.getValue().isEmpty()) {
-                    merged.put(k.substring(ENV_CUSTOM_PREFIX.length()).toLowerCase(),
-                            e.getValue());
+    /** Fuse builder-supplied customAttributes with any env-var-based ones.
+     *  Builder args win on key collision. Env vars matching the
+     *  {@link #ENV_AGENTOBS_CUSTOM_PREFIX} (or legacy
+     *  {@link #ENV_CUSTOM_PREFIX}) prefix are converted to lowercase keys,
+     *  dropping the prefix (e.g. {@code AGENTOBS_CUSTOM_PROJECT_ID} →
+     *  {@code project_id}). Blank values are treated as unset so a blank
+     *  {@code AGENTOBS_CUSTOM_*} falls back to {@code CLS_CUSTOM_*}. Precedence,
+     *  low to high: .env legacy prefix, .env AGENTOBS_ prefix, process env
+     *  legacy prefix, process env AGENTOBS_ prefix, builder args. */
+    static Map<String, String> resolveCustomAttributes(Map<String, String> processEnv,
+                                                       Map<String, String> envFile,
+                                                       Map<String, String> explicitCustomAttributes) {
+        Map<String, String> merged = new LinkedHashMap<>();
+        mergeCustomAttributesFromSource(merged, envFile);
+        mergeCustomAttributesFromSource(merged, processEnv);
+        // Builder args win on key collision (highest priority).
+        merged.putAll(explicitCustomAttributes);
+        return Collections.unmodifiableMap(merged);
+    }
+
+    private static void mergeCustomAttributesFromSource(Map<String, String> merged,
+                                                        Map<String, String> source) {
+        Map<String, Map.Entry<String, String>> legacyByLower = new LinkedHashMap<>();
+        for (Map.Entry<String, String> e : source.entrySet()) {
+            String k = e.getKey();
+            if (k != null && k.startsWith(ENV_CUSTOM_PREFIX) && isSet(e.getValue())) {
+                String rawSuffix = k.substring(ENV_CUSTOM_PREFIX.length());
+                if (!rawSuffix.isEmpty()) {
+                    String lowerKey = rawSuffix.toLowerCase();
+                    legacyByLower.put(lowerKey, e);
+                    merged.put(lowerKey, e.getValue());
                 }
             }
-            // Process env overrides .env file.
-            for (Map.Entry<String, String> e : System.getenv().entrySet()) {
-                String k = e.getKey();
-                if (k != null && k.startsWith(ENV_CUSTOM_PREFIX) && e.getValue() != null
-                        && !e.getValue().isEmpty()) {
-                    merged.put(k.substring(ENV_CUSTOM_PREFIX.length()).toLowerCase(),
-                            e.getValue());
+        }
+        for (Map.Entry<String, String> e : source.entrySet()) {
+            String k = e.getKey();
+            if (k != null && k.startsWith(ENV_AGENTOBS_CUSTOM_PREFIX) && isSet(e.getValue())) {
+                String rawSuffix = k.substring(ENV_AGENTOBS_CUSTOM_PREFIX.length());
+                if (!rawSuffix.isEmpty()) {
+                    String lowerKey = rawSuffix.toLowerCase();
+                    Map.Entry<String, String> legacy = legacyByLower.get(lowerKey);
+                    if (legacy != null && !legacy.getValue().trim().equals(e.getValue().trim())) {
+                        warnEnvConflictOnce(k, legacy.getKey());
+                    }
+                    merged.put(lowerKey, e.getValue());
                 }
             }
-            // Builder args win on key collision (highest priority).
-            merged.putAll(customAttributes);
-            return Collections.unmodifiableMap(merged);
         }
     }
 
     // ── resolution helpers ────────────────────────────────────────────────
 
-    private static String resolve(String explicit, String envKey,
-                                  Map<String, String> envFile, String defaultValue) {
+    /**
+     * Resolve one setting: explicit &gt; process env {@code AGENTOBS_*} &gt; process env
+     * {@code CLS_*} &gt; .env {@code AGENTOBS_*} &gt; .env {@code CLS_*} &gt; default.
+     *
+     * <p>A blank {@code AGENTOBS_*} value counts as unset and falls back to the legacy name.
+     * Process environment variables of either spelling always win over the .env file. When the
+     * two names are set to different values within the same source, the {@code AGENTOBS_*} value
+     * wins and a warning naming only the variables is logged once.
+     */
+    static String resolve(String explicit, String primaryKey, String legacyKey,
+                          Map<String, String> processEnv, Map<String, String> envFile,
+                          String defaultValue) {
         if (explicit != null && !explicit.isEmpty()) {
             return explicit;
         }
-        String fromEnv = System.getenv(envKey);
-        if (fromEnv != null && !fromEnv.isEmpty()) {
-            return fromEnv;
+        String envPrimary = processEnv.get(primaryKey);
+        String envLegacy = processEnv.get(legacyKey);
+        if (isSet(envPrimary)) {
+            warnOnEnvConflict(primaryKey, legacyKey, envPrimary, envLegacy);
+            return envPrimary;
         }
-        String fromFile = envFile.get(envKey);
-        if (fromFile != null && !fromFile.isEmpty()) {
-            return fromFile;
+        if (isSet(envLegacy)) {
+            return envLegacy;
+        }
+        String filePrimary = envFile.get(primaryKey);
+        String fileLegacy = envFile.get(legacyKey);
+        if (isSet(filePrimary)) {
+            warnOnEnvConflict(primaryKey, legacyKey, filePrimary, fileLegacy);
+            return filePrimary;
+        }
+        if (isSet(fileLegacy)) {
+            return fileLegacy;
         }
         return defaultValue;
+    }
+
+    private static boolean isSet(String value) {
+        return value != null && !value.trim().isEmpty();
+    }
+
+    static void resetEnvConflictWarningsForTest() {
+        ENV_CONFLICT_WARNED.clear();
+    }
+
+    private static void warnOnEnvConflict(String primaryKey, String legacyKey,
+                                          String primaryValue, String legacyValue) {
+        if (!isSet(legacyValue) || primaryValue.trim().equals(legacyValue.trim())) {
+            return;
+        }
+        warnEnvConflictOnce(primaryKey, legacyKey);
+    }
+
+    private static void warnEnvConflictOnce(String primaryKey, String legacyKey) {
+        if (ENV_CONFLICT_WARNED.add(primaryKey)) {
+            String message = "[cls-springai] both " + primaryKey + " and " + legacyKey
+                    + " are set with different values, using " + primaryKey;
+            LOG.warn(message);
+            Consumer<String> sink = envConflictWarningSinkForTest;
+            if (sink != null) {
+                sink.accept(message);
+            }
+        }
     }
 
     /** An API Key travels verbatim in a header; whitespace or control characters

@@ -14,11 +14,11 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
  * <p>必需环境变量：
  * <pre>
  *   HUNYUAN_API_KEY   — 混元 OpenAI 兼容接口 API Key（sk-...）
- *   CLS_ENDPOINT      — 如 https://ap-guangzhou.cls.tencentcs.com
- *   CLS_TOPIC_ID      — CLS 日志主题 UUID
- *   CLS_API_KEY       — CLS API Key（或改用下面的 SecretId/SecretKey）
- *   CLS_SECRET_ID     — 腾讯云 SecretId
- *   CLS_SECRET_KEY    — 腾讯云 SecretKey
+ *   AGENTOBS_ENDPOINT      — 如 https://ap-guangzhou.cls.tencentcs.com
+ *   AGENTOBS_TOPIC_ID      — CLS 日志主题 UUID
+ *   AGENTOBS_API_KEY       — CLS API Key（或改用下面的 SecretId/SecretKey）
+ *   AGENTOBS_SECRET_ID     — 腾讯云 SecretId
+ *   AGENTOBS_SECRET_KEY    — 腾讯云 SecretKey
  * </pre>
  *
  * <p>启动：

@@ -12,7 +12,7 @@
 #   ./scripts/run-regression.sh
 #
 # Prerequisites:
-#   - ~/.agentobs-springai/config.env with HUNYUAN_API_KEY + CLS_* vars
+#   - ~/.agentobs-springai/config.env with HUNYUAN_API_KEY + AGENTOBS_* (legacy CLS_*) vars
 #   - mvn + curl + lsof + awk + grep in PATH
 #
 # What it does (in order):

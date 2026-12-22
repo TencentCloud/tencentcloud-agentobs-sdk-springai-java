@@ -42,7 +42,7 @@ ships it to Tencent Cloud CLS over the standard **OTLP/HTTP** protocol.
 <dependency>
     <groupId>com.tencentcloudapi.observability</groupId>
     <artifactId>tencentcloud-agentobs-sdk-springai-java</artifactId>
-    <version>1.0.2</version>
+    <version>1.0.3</version>
 </dependency>
 ```
 
@@ -60,37 +60,42 @@ them as `provided`, so it never forces a version on you):
 
 | Env var | Description |
 |---|---|
-| `CLS_ENDPOINT` | CLS OTLP endpoint, e.g. `https://ap-guangzhou.cls.tencentcs.com` (`https://` is prepended if no scheme is given) |
-| `CLS_TOPIC_ID` | CLS log topic ID |
-| `CLS_API_KEY`¹ | CLS API Key, sent as the `x-cls-apikey` header. Takes precedence: when set, SecretId/SecretKey are ignored and no `Authorization` header is sent |
-| `CLS_SECRET_ID`¹ | Tencent Cloud SecretId |
-| `CLS_SECRET_KEY`¹ | Tencent Cloud SecretKey |
+| `AGENTOBS_ENDPOINT` (legacy `CLS_ENDPOINT`) | CLS OTLP endpoint, e.g. `https://ap-guangzhou.cls.tencentcs.com` (`https://` is prepended if no scheme is given) |
+| `AGENTOBS_TOPIC_ID` (legacy `CLS_TOPIC_ID`) | CLS log topic ID |
+| `AGENTOBS_API_KEY`¹ (legacy `CLS_API_KEY`) | CLS API Key, sent as the `x-cls-apikey` header. Takes precedence: when set, SecretId/SecretKey are ignored and no `Authorization` header is sent |
+| `AGENTOBS_SECRET_ID`¹ (legacy `CLS_SECRET_ID`) | Tencent Cloud SecretId |
+| `AGENTOBS_SECRET_KEY`¹ (legacy `CLS_SECRET_KEY`) | Tencent Cloud SecretKey |
 
-¹ Either `CLS_API_KEY` (builder: `apiKey`), or both `CLS_SECRET_ID` and `CLS_SECRET_KEY`.
+¹ Either `AGENTOBS_API_KEY` (builder: `apiKey`), or both `AGENTOBS_SECRET_ID` and `AGENTOBS_SECRET_KEY`.
+
+The legacy `CLS_*` names keep working as fallbacks, so existing setups need no
+changes. A blank `AGENTOBS_*` value falls back to its legacy name; when both are
+set to different values, `AGENTOBS_*` wins and a warning naming only the
+variables is logged once.
 
 `install()` fails fast with an `IllegalStateException` listing the missing
-fields if any is absent. A `CLS_API_KEY` containing whitespace or control
+fields if any is absent. An `AGENTOBS_API_KEY` containing whitespace or control
 characters is rejected too, without the key being echoed.
 
 ### Optional
 
 | Env var | Builder method | Default | Description |
 |---|---|---|---|
-| `CLS_SERVICE_NAME` | `serviceName` | `springai-app` | Resource `service.name` |
-| `CLS_SERVICE_VERSION` | `serviceVersion` | — | Resource `service.version` |
-| `CLS_SERVICE_INSTANCE_ID` | `serviceInstanceId` | `<hostname>@<pid>` | Resource `service.instance.id` |
-| `CLS_DEPLOYMENT_ENVIRONMENT` | `deploymentEnvironment` | — | Resource `deployment.environment.name` |
-| `CLS_SOURCE` | `source` | local IP | Resource `host.ip` |
-| `CLS_BATCH_SIZE` | `batchSize` | `32` (clamped to 1..1000) | `BatchSpanProcessor` max export batch size |
-| `CLS_SAMPLE_RATIO` | `sampleRatio` | `1.0` (clamped to 0.0..1.0) | Head-based trace sampling — see [§6](#6-trace-sampling) |
-| `CLS_DEBUG` | `debug` | `false` | Log each observation's start / stop at SLF4J `DEBUG` |
-| `CLS_SPRINGAI_REACTOR_CONTEXT_PROPAGATION` | `reactorContextPropagation` | `true` | See [§7](#7-streaming--reactor) |
-| `CLS_CUSTOM_<KEY>` | `customAttribute(key, value)` | — | Written as `agent.custom.<key>` (key lower-cased) |
+| `AGENTOBS_SERVICE_NAME` (legacy `CLS_SERVICE_NAME`) | `serviceName` | `springai-app` | Resource `service.name` |
+| `AGENTOBS_SERVICE_VERSION` (legacy `CLS_SERVICE_VERSION`) | `serviceVersion` | — | Resource `service.version` |
+| `AGENTOBS_SERVICE_INSTANCE_ID` (legacy `CLS_SERVICE_INSTANCE_ID`) | `serviceInstanceId` | `<hostname>@<pid>` | Resource `service.instance.id` |
+| `AGENTOBS_DEPLOYMENT_ENVIRONMENT` (legacy `CLS_DEPLOYMENT_ENVIRONMENT`) | `deploymentEnvironment` | — | Resource `deployment.environment.name` |
+| `AGENTOBS_SOURCE` (legacy `CLS_SOURCE`) | `source` | local IP | Resource `host.ip` |
+| `AGENTOBS_BATCH_SIZE` (legacy `CLS_BATCH_SIZE`) | `batchSize` | `32` (clamped to 1..1000) | `BatchSpanProcessor` max export batch size |
+| `AGENTOBS_SAMPLE_RATIO` (legacy `CLS_SAMPLE_RATIO`) | `sampleRatio` | `1.0` (clamped to 0.0..1.0) | Head-based trace sampling — see [§6](#6-trace-sampling) |
+| `AGENTOBS_DEBUG` (legacy `CLS_DEBUG`) | `debug` | `false` | Log each observation's start / stop at SLF4J `DEBUG` |
+| `AGENTOBS_SPRINGAI_REACTOR_CONTEXT_PROPAGATION` (legacy `CLS_SPRINGAI_REACTOR_CONTEXT_PROPAGATION`) | `reactorContextPropagation` | `true` | See [§7](#7-streaming--reactor) |
+| `AGENTOBS_CUSTOM_<KEY>` (legacy `CLS_CUSTOM_<KEY>`) | `customAttribute(key, value)` | — | Written as `agent.custom.<key>` (key lower-cased) |
 
 ### Resolution order (highest priority first)
 
 1. `ClsConfig.builder()...` explicit values
-2. Process environment variables
+2. Process environment variables (within a source `AGENTOBS_*` wins over its legacy `CLS_*` alias)
 3. The first file found among `./.env` and `~/.agentobs-springai/config.env`
    (never overrides real env vars)
 
@@ -98,8 +103,8 @@ characters is rejected too, without the key being echoed.
 > excluded from version control (`.env` is already in this repo's
 > `.gitignore`). Never hard-code the API Key or `SecretId` / `SecretKey` in source.
 
-Spans are uploaded to `<CLS_ENDPOINT>/v1/traces` with a `topic_id` header and
-either `x-cls-apikey: <CLS_API_KEY>` or, without an API Key,
+Spans are uploaded to `<AGENTOBS_ENDPOINT>/v1/traces` with a `topic_id` header and
+either `x-cls-apikey: <AGENTOBS_API_KEY>` or, without an API Key,
 `Authorization: Basic base64(SecretId:SecretKey)`.
 
 ---
@@ -231,7 +236,7 @@ enter_application                     SERVER    span.kind=entry      ← one per
 | `gen_ai.step.id` / `gen_ai.react.round` | `{turnId}:s{N}` / round number (react and its children) |
 | `gen_ai.user.id` / `gen_ai.user.name` | from `ClsBaggage` (optional) |
 | `gen_ai.request.streaming` | `true` on entry / agent / chat spans of a `.stream()` turn (omitted for `.call()`) |
-| `agent.custom.<key>` | from `customAttribute` / `CLS_CUSTOM_*` (on react / chat / tool / embedding / retrieval spans) |
+| `agent.custom.<key>` | from `customAttribute` / `AGENTOBS_CUSTOM_*` (on react / chat / tool / embedding / retrieval spans) |
 
 ### Content and metrics attributes
 
@@ -261,11 +266,11 @@ and is set to `ERROR`; a root turn's error also propagates to its
 
 ## 6. Trace sampling
 
-By default every turn is uploaded (`CLS_SAMPLE_RATIO=1.0`). Lower the ratio
+By default every turn is uploaded (`AGENTOBS_SAMPLE_RATIO=1.0`). Lower the ratio
 to cut upload volume and CLS storage:
 
 ```bash
-export CLS_SAMPLE_RATIO=0.1     # keep roughly 1 turn in 10
+export AGENTOBS_SAMPLE_RATIO=0.1     # keep roughly 1 turn in 10
 ```
 
 ```java
@@ -275,8 +280,8 @@ ClsObservability.install(
                 .build());
 ```
 
-Resolution order: builder → `-Dcls.springai.sample-ratio` → `CLS_SAMPLE_RATIO`
-→ `.env` → `1.0`. Values outside `[0.0, 1.0]` are clamped; unparseable values
+Resolution order: builder → `-Dcls.springai.sample-ratio` → `AGENTOBS_SAMPLE_RATIO`
+(legacy `CLS_SAMPLE_RATIO`) → `.env` → `1.0`. Values outside `[0.0, 1.0]` are clamped; unparseable values
 fall back to `1.0` (losing telemetry is the worse failure mode).
 
 **The decision is per turn, and a turn is kept whole or dropped whole.** Only
@@ -294,7 +299,7 @@ Two caveats before you turn this on:
   through the handler's state machine and still build their attribute
   strings; only the export is skipped.
 
-`CLS_SAMPLE_RATIO=0` drops everything and logs a warning at startup.
+`AGENTOBS_SAMPLE_RATIO=0` drops everything and logs a warning at startup.
 
 ---
 
@@ -310,7 +315,7 @@ Opt out (e.g. you already enable it yourself) with any of:
 
 - `ClsConfig.builder().reactorContextPropagation(false)`
 - `-Dcls.springai.reactor-context-propagation=false` (beats the env var)
-- `CLS_SPRINGAI_REACTOR_CONTEXT_PROPAGATION=false`
+- `AGENTOBS_SPRINGAI_REACTOR_CONTEXT_PROPAGATION=false`
 
 ---
 
@@ -342,12 +347,12 @@ produces exactly **6 spans**.
 
 ```bash
 # 1) Configure CLS (or put these in ~/.agentobs-springai/config.env)
-export CLS_ENDPOINT=https://ap-guangzhou.cls.tencentcs.com
-export CLS_TOPIC_ID=<your-topic-id>
-export CLS_API_KEY=<your-api-key>
+export AGENTOBS_ENDPOINT=https://ap-guangzhou.cls.tencentcs.com
+export AGENTOBS_TOPIC_ID=<your-topic-id>
+export AGENTOBS_API_KEY=<your-api-key>
 # or, instead of an API Key:
-# export CLS_SECRET_ID=<your-secret-id>
-# export CLS_SECRET_KEY=<your-secret-key>
+# export AGENTOBS_SECRET_ID=<your-secret-id>
+# export AGENTOBS_SECRET_KEY=<your-secret-key>
 
 # 2) Install the SDK into your local Maven repo (from the repo root)
 mvn -q -DskipTests -Dgpg.skip=true install
@@ -379,7 +384,7 @@ Hunyuan LLM (`hy4-preview` via tokenhub), with two `@Tool`s, local-vector-store
 RAG, `ChatMemory`, sub-agents and streaming endpoints.
 
 ```bash
-set -a; source ~/.agentobs-springai/config.env; set +a    # HUNYUAN_API_KEY + CLS_*
+set -a; source ~/.agentobs-springai/config.env; set +a    # HUNYUAN_API_KEY + AGENTOBS_*
 mvn -q -DskipTests -Dgpg.skip=true install                # install SDK
 mvn -f demo-springboot/pom.xml spring-boot:run            # run demo on :8080
 
@@ -406,16 +411,16 @@ See [`demo-springboot/README.md`](demo-springboot/README.md) for details.
 
 ## 11. Troubleshooting
 
-Enable `CLS_DEBUG=1` (or `.debug(true)`) and set the
+Enable `AGENTOBS_DEBUG=1` (or `.debug(true)`) and set the
 `com.tencentcloudapi.observability` logger to `DEBUG` to see lines such as
 `onStart  TURN  session=... turn=... traceId=...`.
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `IllegalStateException: CLS configuration incomplete` | a required field is missing | set the four `CLS_*` variables |
+| `IllegalStateException: CLS configuration incomplete` | a required field is missing | set the four `AGENTOBS_*` variables |
 | No spans at all | handler registered on the wrong registry | call `registerOn(...)` with the registry Spring AI actually uses |
 | No trace on CLS | wrong endpoint / topic / credentials | check the `installed (service=..., endpoint=..., topic=..., sampleRatio=...)` startup log |
-| Only some turns appear on CLS | sampling is active | check `sampleRatio` in the startup log; set `CLS_SAMPLE_RATIO=1.0` to keep everything |
+| Only some turns appear on CLS | sampling is active | check `sampleRatio` in the startup log; set `AGENTOBS_SAMPLE_RATIO=1.0` to keep everything |
 | `.stream()` spans split into many traces | Reactor propagation disabled or failed | check the startup log for `enabled Reactor automatic context propagation` |
 | `session.id` is `sess-...` | `ClsBaggage` not set | call `ClsBaggage.set(...)` before the `ChatClient` call |
 | Spring AI's `gen_ai.prompt` is empty | `include-prompt` is off by default | use the SDK's `gen_ai.input.messages` / `gen_ai.output.messages` |

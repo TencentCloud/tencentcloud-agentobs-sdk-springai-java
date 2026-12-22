@@ -18,7 +18,7 @@
 
 | Requirement | Why | How to check |
 |---|---|---|
-| `~/.agentobs-springai/config.env` with `HUNYUAN_API_KEY`, `CLS_ENDPOINT`, `CLS_TOPIC_ID`, `CLS_SECRET_ID`, `CLS_SECRET_KEY` | demo-springboot needs real LLM + CLS creds | `test -f ~/.agentobs-springai/config.env && grep -c HUNYUAN_API_KEY ~/.agentobs-springai/config.env` |
+| `~/.agentobs-springai/config.env` with `HUNYUAN_API_KEY`, `AGENTOBS_ENDPOINT`, `AGENTOBS_TOPIC_ID`, `AGENTOBS_SECRET_ID`, `AGENTOBS_SECRET_KEY` (legacy `CLS_*` names are still accepted) | demo-springboot needs real LLM + CLS creds | `test -f ~/.agentobs-springai/config.env && grep -c HUNYUAN_API_KEY ~/.agentobs-springai/config.env` |
 | JDK 17+ | Spring Boot 3.3 / Spring AI 1.x require it | `java -version` |
 | `mvn` | build & launch | `mvn -v` |
 | `curl`, `lsof`, `grep`, `awk` | script internals | — |

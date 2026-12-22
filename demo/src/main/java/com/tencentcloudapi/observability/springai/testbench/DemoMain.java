@@ -13,8 +13,9 @@ import io.micrometer.observation.ObservationRegistry;
  * <ol>
  *     <li>Installs {@link ClsObservability}, which spins up a private OTel
  *         TracerProvider + OTLP/HTTP exporter pointed at CLS. The exporter
- *         reads {@code CLS_ENDPOINT} / {@code CLS_TOPIC_ID} / {@code CLS_API_KEY}
- *         (or {@code CLS_SECRET_ID} / {@code CLS_SECRET_KEY}) from env or
+ *         reads {@code AGENTOBS_ENDPOINT} / {@code AGENTOBS_TOPIC_ID} / {@code AGENTOBS_API_KEY}
+ *         (or {@code AGENTOBS_SECRET_ID} / {@code AGENTOBS_SECRET_KEY}; legacy {@code CLS_*}
+ *         names are still accepted) from env or
  *         {@code ./.env} / {@code ~/.agentobs-springai/config.env}.</li>
  *     <li>Creates a vanilla {@link ObservationRegistry} and registers the SDK's
  *         handler onto it — just like a Spring Boot app would with the
@@ -48,9 +49,9 @@ import io.micrometer.observation.ObservationRegistry;
  *
  * <h2>How to run</h2>
  * <pre>
- *   export CLS_ENDPOINT=https://ap-guangzhou.cls.tencentcs.com
- *   export CLS_TOPIC_ID=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
- *   export CLS_API_KEY=...      # or CLS_SECRET_ID=AKID... + CLS_SECRET_KEY=...
+ *   export AGENTOBS_ENDPOINT=https://ap-guangzhou.cls.tencentcs.com
+ *   export AGENTOBS_TOPIC_ID=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
+ *   export AGENTOBS_API_KEY=...      # or AGENTOBS_SECRET_ID=AKID... + AGENTOBS_SECRET_KEY=...
  *
  *   cd springai/demo
  *   mvn -q -DskipTests package
@@ -69,7 +70,7 @@ public final class DemoMain {
     public static void main(String[] args) throws Exception {
         banner("JVM boot, before ClsObservability.install()");
 
-        // 1) Install the real CLS OTLP pipeline. Reads CLS_* env vars.
+        // 1) Install the real CLS OTLP pipeline. Reads AGENTOBS_* (legacy CLS_*) env vars.
         ClsObservability obs = ClsObservability.install();
 
         // 2) In a Spring Boot app, you'd inject ObservationRegistry here.

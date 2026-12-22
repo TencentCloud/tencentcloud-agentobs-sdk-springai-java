@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -47,6 +48,7 @@ public final class ClsConfig {
 
     private static final Logger LOG = LoggerFactory.getLogger(ClsConfig.class);
     private static final Set<String> ENV_CONFLICT_WARNED = ConcurrentHashMap.newKeySet();
+    static volatile Consumer<String> envConflictWarningSinkForTest;
 
     /**
      * Preferred environment variable names. Fall back to the legacy
@@ -391,7 +393,7 @@ public final class ClsConfig {
                 resolvedDebug = debug;
             } else {
                 String raw = resolve(null, ENV_AGENTOBS_DEBUG, ENV_DEBUG,
-                        processEnv, envFile, "").toLowerCase();
+                        processEnv, envFile, "").trim().toLowerCase();
                 resolvedDebug = raw.equals("1") || raw.equals("true") || raw.equals("yes");
             }
 
@@ -491,46 +493,56 @@ public final class ClsConfig {
                     resolvedSecretKey, resolvedServiceName, resolvedServiceVersion,
                     resolvedServiceInstanceId, resolvedDeploymentEnvironment, resolvedSource,
                     resolvedBatchSize, resolvedDebug, resolvedSampleRatio,
-                    resolvedReactorPropagation, resolveCustomAttributes(envFile));
+                    resolvedReactorPropagation,
+                    resolveCustomAttributes(processEnv, envFile, customAttributes));
         }
+    }
 
-        /** Fuse builder-supplied customAttributes with any env-var-based ones.
-         *  Builder args win on key collision. Env vars matching the
-         *  {@link #ENV_AGENTOBS_CUSTOM_PREFIX} (or legacy
-         *  {@link #ENV_CUSTOM_PREFIX}) prefix are converted to lowercase keys,
-         *  dropping the prefix (e.g. {@code AGENTOBS_CUSTOM_PROJECT_ID} →
-         *  {@code project_id}). Precedence, low to high: .env legacy prefix,
-         *  .env AGENTOBS_ prefix, process env legacy prefix, process env
-         *  AGENTOBS_ prefix, builder args. */
-        private Map<String, String> resolveCustomAttributes(Map<String, String> envFile) {
-            Map<String, String> merged = new LinkedHashMap<>();
-            mergeCustomAttributes(merged, envFile, ENV_CUSTOM_PREFIX);
-            mergeCustomAttributes(merged, envFile, ENV_AGENTOBS_CUSTOM_PREFIX);
-            Map<String, String> processEnv = System.getenv();
-            mergeCustomAttributes(merged, processEnv, ENV_CUSTOM_PREFIX);
-            mergeCustomAttributes(merged, processEnv, ENV_AGENTOBS_CUSTOM_PREFIX);
-            // Builder args win on key collision (highest priority).
-            merged.putAll(customAttributes);
-            return Collections.unmodifiableMap(merged);
+    /** Fuse builder-supplied customAttributes with any env-var-based ones.
+     *  Builder args win on key collision. Env vars matching the
+     *  {@link #ENV_AGENTOBS_CUSTOM_PREFIX} (or legacy
+     *  {@link #ENV_CUSTOM_PREFIX}) prefix are converted to lowercase keys,
+     *  dropping the prefix (e.g. {@code AGENTOBS_CUSTOM_PROJECT_ID} →
+     *  {@code project_id}). Blank values are treated as unset so a blank
+     *  {@code AGENTOBS_CUSTOM_*} falls back to {@code CLS_CUSTOM_*}. Precedence,
+     *  low to high: .env legacy prefix, .env AGENTOBS_ prefix, process env
+     *  legacy prefix, process env AGENTOBS_ prefix, builder args. */
+    static Map<String, String> resolveCustomAttributes(Map<String, String> processEnv,
+                                                       Map<String, String> envFile,
+                                                       Map<String, String> explicitCustomAttributes) {
+        Map<String, String> merged = new LinkedHashMap<>();
+        mergeCustomAttributesFromSource(merged, envFile);
+        mergeCustomAttributesFromSource(merged, processEnv);
+        // Builder args win on key collision (highest priority).
+        merged.putAll(explicitCustomAttributes);
+        return Collections.unmodifiableMap(merged);
+    }
+
+    private static void mergeCustomAttributesFromSource(Map<String, String> merged,
+                                                        Map<String, String> source) {
+        Map<String, Map.Entry<String, String>> legacyByLower = new LinkedHashMap<>();
+        for (Map.Entry<String, String> e : source.entrySet()) {
+            String k = e.getKey();
+            if (k != null && k.startsWith(ENV_CUSTOM_PREFIX) && isSet(e.getValue())) {
+                String rawSuffix = k.substring(ENV_CUSTOM_PREFIX.length());
+                if (!rawSuffix.isEmpty()) {
+                    String lowerKey = rawSuffix.toLowerCase();
+                    legacyByLower.put(lowerKey, e);
+                    merged.put(lowerKey, e.getValue());
+                }
+            }
         }
-
-        private static void mergeCustomAttributes(Map<String, String> merged,
-                                                  Map<String, String> source, String prefix) {
-            boolean primary = ENV_AGENTOBS_CUSTOM_PREFIX.equals(prefix);
-            for (Map.Entry<String, String> e : source.entrySet()) {
-                String k = e.getKey();
-                if (k != null && k.startsWith(prefix) && e.getValue() != null
-                        && !e.getValue().isEmpty()) {
-                    String rawSuffix = k.substring(prefix.length());
-                    if (primary) {
-                        String legacyKey = ENV_CUSTOM_PREFIX + rawSuffix;
-                        String legacyValue = source.get(legacyKey);
-                        if (legacyValue != null && !legacyValue.isEmpty()
-                                && !legacyValue.trim().equals(e.getValue().trim())) {
-                            warnEnvConflictOnce(k, legacyKey);
-                        }
+        for (Map.Entry<String, String> e : source.entrySet()) {
+            String k = e.getKey();
+            if (k != null && k.startsWith(ENV_AGENTOBS_CUSTOM_PREFIX) && isSet(e.getValue())) {
+                String rawSuffix = k.substring(ENV_AGENTOBS_CUSTOM_PREFIX.length());
+                if (!rawSuffix.isEmpty()) {
+                    String lowerKey = rawSuffix.toLowerCase();
+                    Map.Entry<String, String> legacy = legacyByLower.get(lowerKey);
+                    if (legacy != null && !legacy.getValue().trim().equals(e.getValue().trim())) {
+                        warnEnvConflictOnce(k, legacy.getKey());
                     }
-                    merged.put(rawSuffix.toLowerCase(), e.getValue());
+                    merged.put(lowerKey, e.getValue());
                 }
             }
         }
@@ -555,36 +567,36 @@ public final class ClsConfig {
         }
         String envPrimary = processEnv.get(primaryKey);
         String envLegacy = processEnv.get(legacyKey);
-        if (isSetPrimary(envPrimary)) {
+        if (isSet(envPrimary)) {
             warnOnEnvConflict(primaryKey, legacyKey, envPrimary, envLegacy);
             return envPrimary;
         }
-        if (isSetLegacy(envLegacy)) {
+        if (isSet(envLegacy)) {
             return envLegacy;
         }
         String filePrimary = envFile.get(primaryKey);
         String fileLegacy = envFile.get(legacyKey);
-        if (isSetPrimary(filePrimary)) {
+        if (isSet(filePrimary)) {
             warnOnEnvConflict(primaryKey, legacyKey, filePrimary, fileLegacy);
             return filePrimary;
         }
-        if (isSetLegacy(fileLegacy)) {
+        if (isSet(fileLegacy)) {
             return fileLegacy;
         }
         return defaultValue;
     }
 
-    private static boolean isSetPrimary(String value) {
+    private static boolean isSet(String value) {
         return value != null && !value.trim().isEmpty();
     }
 
-    private static boolean isSetLegacy(String value) {
-        return value != null && !value.isEmpty();
+    static void resetEnvConflictWarningsForTest() {
+        ENV_CONFLICT_WARNED.clear();
     }
 
     private static void warnOnEnvConflict(String primaryKey, String legacyKey,
                                           String primaryValue, String legacyValue) {
-        if (!isSetLegacy(legacyValue) || primaryValue.trim().equals(legacyValue.trim())) {
+        if (!isSet(legacyValue) || primaryValue.trim().equals(legacyValue.trim())) {
             return;
         }
         warnEnvConflictOnce(primaryKey, legacyKey);
@@ -592,8 +604,13 @@ public final class ClsConfig {
 
     private static void warnEnvConflictOnce(String primaryKey, String legacyKey) {
         if (ENV_CONFLICT_WARNED.add(primaryKey)) {
-            LOG.warn("[cls-springai] both {} and {} are set with different values, using {}",
-                    primaryKey, legacyKey, primaryKey);
+            String message = "[cls-springai] both " + primaryKey + " and " + legacyKey
+                    + " are set with different values, using " + primaryKey;
+            LOG.warn(message);
+            Consumer<String> sink = envConflictWarningSinkForTest;
+            if (sink != null) {
+                sink.accept(message);
+            }
         }
     }
 
